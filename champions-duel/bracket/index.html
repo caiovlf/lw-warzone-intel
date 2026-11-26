@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Champion Duel | Interactive Bracket</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --page: #10131a;
+    --board: #151922;
+    --card: #212733;
+    --edge: #3c4657;
+    --line: #596579;
+    --text: #f2f4fa;
+    --muted: #b5c0d2;
+    --gold: #f3c978;
+    --gold-bg: #382e22;
+    --gap: 33px;
+    --track: 118px;
+    font-family: "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--text); background: var(--page); font-size: 1rem; }
+  button { font: inherit; }
+  main { max-width: 1640px; padding: clamp(1rem, 3vw, 2.8rem); margin-inline: auto; }
+  .hero {
+    display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between;
+    gap: 1.4rem 2rem; padding-bottom: 1.45rem; border-bottom: 1px solid var(--edge);
+  }
+  h1 { margin: 0; font-size: clamp(2.35rem, 5vw, 4.1rem); line-height: 1.05; letter-spacing: -.046em; }
+  .subtitle { max-width: 660px; margin: .75rem 0 0; line-height: 1.5; color: var(--muted); }
+  .subtitle strong { color: var(--gold); font-weight: 650; }
+  .progress { width: min(100%, 15rem); }
+  .progress-label { display: flex; justify-content: space-between; gap: 1rem; font-size: .9rem; }
+  progress { width: 100%; height: .55rem; margin-top: .3rem; accent-color: var(--gold); }
+  .controls {
+    display: flex; align-items: center; flex-wrap: wrap; gap: .75rem 1.25rem;
+    justify-content: space-between; margin-block: 1.1rem .8rem;
+  }
+  nav { display: flex; flex-wrap: wrap; gap: .35rem; }
+  .control {
+    border: 1px solid var(--edge); border-radius: 6px; color: var(--text); background: #202530;
+    padding: .48rem .76rem; cursor: pointer; min-height: 40px; font-size: .88rem;
+  }
+  .control:hover:enabled { border-color: var(--gold); color: var(--gold); }
+  .control:disabled { opacity: .48; cursor: default; }
+  .board {
+    position: relative; overflow: auto; max-height: clamp(500px, 68vh, 920px);
+    border: 1px solid var(--edge); border-radius: 12px; background: var(--board);
+    overscroll-behavior: contain; scrollbar-color: #697589 var(--board);
+  }
+  .rounds {
+    display: flex; gap: var(--gap); min-width: max-content; padding: 0 1.2rem 1rem;
+  }
+  .round { width: 247px; }
+  .round-title {
+    position: sticky; z-index: 2; top: 0; margin: 0; background: var(--board);
+    display: flex; align-items: center; justify-content: space-between; height: 52px;
+    border-bottom: 1px solid var(--edge); font-size: 1rem; font-weight: 700;
+  }
+  .round-title small { font-size: .8rem; font-weight: 500; color: var(--muted); }
+  .matches { display: grid; grid-template-rows: repeat(16, var(--track)); padding-top: 3px; }
+  .match {
+    position: relative; align-self: center; background: var(--card); border: 1px solid var(--edge);
+    border-radius: 8px; min-width: 0;
+  }
+  .match.next::before {
+    content: ""; position: absolute; right: 100%; top: 50%;
+    width: calc(var(--gap) / 2 + 2px); border-top: 1px solid var(--line);
+  }
+  .match.branch::after {
+    content: ""; position: absolute; left: 100%; width: calc(var(--gap) / 2 + 2px);
+    height: var(--join); border-inline-end: 1px solid var(--line); pointer-events: none;
+  }
+  .match.upper::after { top: 50%; border-top: 1px solid var(--line); }
+  .match.lower::after { bottom: 50%; border-bottom: 1px solid var(--line); }
+  .match-label {
+    padding: 3px 8px; color: var(--muted); font-size: .76rem; letter-spacing: .055em;
+    font-weight: 650;
+  }
+  .player {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto;
+    grid-template-areas: "name slot" "meta mark";
+    text-align: left; width: 100%; min-height: 39px; border: 0; border-top: 1px solid var(--edge);
+    background: transparent; color: var(--text); padding: 3px 8px; gap: 0 .45rem; cursor: pointer;
+  }
+  .player:last-child { border-radius: 0 0 7px 7px; }
+  .player:enabled:hover { background: #302d29; }
+  .player[aria-pressed="true"] { color: var(--gold); background: var(--gold-bg); }
+  .player:disabled { cursor: default; color: var(--muted); }
+  .player-name {
+    grid-area: name; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: .87rem; font-weight: 650;
+  }
+  .player-meta { grid-area: meta; font-size: .75rem; color: var(--muted); }
+  .player-slot { grid-area: slot; font-size: .76rem; font-weight: 700; color: var(--muted); }
+  .player-mark { grid-area: mark; font-size: .72rem; color: var(--gold); font-weight: 650; }
+  .final-match { border-color: #9d7950; }
+  .champion {
+    margin: .85rem 0 0; padding: .8rem 1rem; border: 1px solid #9d7950;
+    border-radius: 8px; background: var(--gold-bg); color: var(--gold); font-weight: 700;
+  }
+  .hint { color: var(--muted); font-size: .875rem; line-height: 1.45; margin: .85rem 0 0; }
+  :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .player:focus-visible { outline-offset: -2px; }
+  [hidden] { display: none !important; }
+  @media (max-width: 600px) { .board { max-height: 68vh; } .rounds { padding-inline: .75rem; } }
+  @media print {
+    :root { color-scheme: light; --page: #fff; --board: #fff; --card: #f3f5f8; --edge: #b8bfcb; --line: #647185; --text: #111826; --muted: #475365; --gold: #784715; --gold-bg: #fcf0d5; }
+    main { padding: 0; }
+    .controls, .hint { display: none; }
+    .board { max-height: none; overflow: visible; border: 0; }
+    .round-title { position: static; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header class="hero">
+    <div>
+      <h1>Champion Duel</h1>
+      <p class="subtitle"><strong>Projected knockout bracket.</strong> Select the winner of each match to advance them to the next round.</p>
+    </div>
+    <div class="progress">
+      <label class="progress-label" for="progress"><span>Matches decided</span><span id="count" aria-live="polite">0 / 31</span></label>
+      <progress id="progress" value="0" max="31"></progress>
+    </div>
+  </header>
+  <div class="controls">
+    <nav id="round-nav" aria-label="Jump to round"></nav>
+    <button class="control" id="reset" type="button" disabled>Reset picks</button>
+  </div>
+  <div class="board" id="board" tabindex="0" aria-label="Tournament bracket with five rounds">
+    <div class="rounds" id="rounds"></div>
+  </div>
+  <p id="champion" class="champion" role="status" hidden></p>
+  <p class="hint" id="help">Changing a winner clears any picks that depend on that result. Picks are saved in this browser when local storage is available.</p>
+  <p class="hint">Starting matchups use semifinal points to pair group winners with runners-up from other groups.</p>
+</main>
+<script type="application/json" id="bracket-data">[[{"name":"[NvSP]Convict X3","warzone":"#1616","points":28707660,"slot":"E1"},{"name":"[WaE]BigPOOper","warzone":"#1616","points":19258758,"slot":"B2"}],[{"name":"[1BP]MR  F","warzone":"#1614","points":22151358,"slot":"G1"},{"name":"[GFAM]Classy K","warzone":"#1609","points":23044968,"slot":"M2"}],[{"name":"[KSB]mkFLASH","warzone":"#1636","points":26107788,"slot":"K1"},{"name":"[TuFs]Tařadactyl","warzone":"#1614","points":21462090,"slot":"C2"}],[{"name":"[AsTr]Mr 100","warzone":"#1607","points":25705914,"slot":"B1"},{"name":"[NvSP]extrageneity","warzone":"#1616","points":21489414,"slot":"H2"}],[{"name":"[KSB]Dudelidei","warzone":"#1636","points":26966778,"slot":"F1"},{"name":"[DvS1]Admiral sCreambanger","warzone":"#1592","points":19915380,"slot":"O2"}],[{"name":"[NvSP]Glass House","warzone":"#1616","points":25058058,"slot":"L1"},{"name":"[DvS1]Farty McFartFart","warzone":"#1592","points":22490040,"slot":"K2"}],[{"name":"[KAoS]BDMaverick","warzone":"#1592","points":26955162,"slot":"C1"},{"name":"[KRYp]Sable001","warzone":"#1608","points":20638278,"slot":"F2"}],[{"name":"[AxE]BEDOUIN","warzone":"#1607","points":25076472,"slot":"N1"},{"name":"[1BP]MΛЯIKØ","warzone":"#1614","points":21994044,"slot":"G2"}],[{"name":"[DvS1]Buzaluga","warzone":"#1592","points":28171476,"slot":"J1"},{"name":"[KAoS]THAUAN AHRI","warzone":"#1592","points":19660722,"slot":"E2"}],[{"name":"[KRYp]ADELˡᵒᵒᵏ","warzone":"#1608","points":24848640,"slot":"M1"},{"name":"[GFAM]nncat","warzone":"#1609","points":24119214,"slot":"I2"}],[{"name":"[TuFs]CMDR Chris","warzone":"#1614","points":26499564,"slot":"D1"},{"name":"[nlt]Stevachu 神","warzone":"#1584","points":21187566,"slot":"J2"}],[{"name":"[ThE1]AirEagle","warzone":"#1608","points":25599654,"slot":"A1"},{"name":"[DvS1]Stiv X","warzone":"#1592","points":21707874,"slot":"P2"}],[{"name":"[HoCo]PANDA KING","warzone":"#1592","points":27253482,"slot":"O1"},{"name":"[nlt]Luftschildkroete","warzone":"#1584","points":19877796,"slot":"L2"}],[{"name":"[WaE]Mikey and Free Bird","warzone":"#1616","points":25037796,"slot":"H1"},{"name":"[NvSP]미스터MM","warzone":"#1616","points":22571682,"slot":"A2"}],[{"name":"[KAoS]OooLaLa","warzone":"#1592","points":26872926,"slot":"P1"},{"name":"[DvS1]Yeagerbomb","warzone":"#1592","points":20834298,"slot":"N2"}],[{"name":"[KAoS]Leonore G","warzone":"#1592","points":25145082,"slot":"I1"},{"name":"[KAoS]Mørningstär","warzone":"#1592","points":21962832,"slot":"D2"}]]</script>
+<script>
+"use strict";
+
+const opening = JSON.parse(document.getElementById("bracket-data").textContent);
+const roundNames = ["Round of 32", "Round of 16", "Quarterfinals", "Semifinals", "Final"];
+const stages = [opening.map((players, index) => ({ id: index + 1, players }))];
+
+for (let round = 1, nextId = 17; round < roundNames.length; round++) {
+  const previous = stages[round - 1];
+  const current = [];
+  for (let i = 0; i < previous.length; i += 2) {
+    current.push({ id: nextId++, sources: [previous[i].id, previous[i + 1].id] });
+  }
+  stages.push(current);
+}
+
+const matches = stages.flat();
+const storageKey = "champion-duel-667-projected-bracket-v1";
+const formatPoints = new Intl.NumberFormat("en-US");
+let storageAvailable = true;
+
+function loadPicks() {
+  try {
+    const value = JSON.parse(localStorage.getItem(storageKey) || "{}");
+    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  } catch {
+    return {};
+  }
+}
+
+let picks = loadPicks();
+
+function savePicks() {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(picks));
+  } catch {
+    storageAvailable = false;
+    document.getElementById("help").textContent =
+      "Changing a winner clears any picks that depend on that result. This browser cannot save picks for this local file.";
+  }
+}
+
+function gameLabel(id) {
+  return "Match " + String(id).padStart(2, "0");
+}
+
+function calculateBracket() {
+  const state = new Map();
+  for (const match of matches) {
+    const players = match.players ?? match.sources.map(id => state.get(id).winner);
+    const pick = picks[match.id];
+    const matchup = players.every(Boolean) ? players.map(player => player.slot).join(":") : null;
+    const winner = matchup && pick?.matchup === matchup
+      ? players.find(player => player.slot === pick.winner) ?? null
+      : null;
+    if (!winner) delete picks[match.id];
+    state.set(match.id, { players, matchup, winner });
+  }
+  return state;
+}
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text) node.textContent = text;
+  return node;
+}
+
+const board = document.getElementById("board");
+const rounds = document.getElementById("rounds");
+const nav = document.getElementById("round-nav");
+const reset = document.getElementById("reset");
+const cards = new Map();
+let bracketState;
+
+stages.forEach((stage, round) => {
+  const label = roundNames[round];
+  const section = element("section", "round");
+  const heading = element("h2", "round-title", label);
+  heading.append(element("small", "", stage.length + (stage.length === 1 ? " match" : " matches")));
+  section.append(heading);
+  const track = element("div", "matches");
+  section.append(track);
+  rounds.append(section);
+
+  const jump = element("button", "control", label);
+  jump.type = "button";
+  jump.addEventListener("click", () => {
+    const boardBox = board.getBoundingClientRect();
+    const firstMatch = cards.get(stage[0].id).card.getBoundingClientRect();
+    board.scrollTo({
+      left: board.scrollLeft + section.getBoundingClientRect().left - boardBox.left - 18,
+      top: Math.max(0, board.scrollTop + firstMatch.top - boardBox.top - 72),
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"
+    });
+  });
+  nav.append(jump);
+
+  stage.forEach((match, index) => {
+    const span = 2 ** round;
+    const card = element("article", "match");
+    card.setAttribute("aria-label", gameLabel(match.id));
+    card.style.gridRow = String(index * span + 1) + " / span " + span;
+    if (round > 0) card.classList.add("next");
+    if (round < stages.length - 1) {
+      card.classList.add("branch", index % 2 === 0 ? "upper" : "lower");
+      card.style.setProperty("--join", "calc(var(--track) * " + span / 2 + ")");
+    } else {
+      card.classList.add("final-match");
+    }
+    card.append(element("div", "match-label", gameLabel(match.id)));
+    const buttons = [0, 1].map(position => {
+      const button = element("button", "player");
+      button.type = "button";
+      const name = element("span", "player-name");
+      const slot = element("span", "player-slot");
+      const meta = element("span", "player-meta");
+      const mark = element("span", "player-mark");
+      button.append(name, slot, meta, mark);
+      button.addEventListener("click", () => {
+        const { players, matchup } = bracketState.get(match.id);
+        if (!matchup) return;
+        picks[match.id] = { winner: players[position].slot, matchup };
+        render();
+        if (storageAvailable) savePicks();
+      });
+      card.append(button);
+      return { button, name, slot, meta, mark };
+    });
+    track.append(card);
+    cards.set(match.id, { card, buttons });
+  });
+});
+
+function render() {
+  bracketState = calculateBracket();
+  for (const match of matches) {
+    const { players, winner, matchup } = bracketState.get(match.id);
+    cards.get(match.id).buttons.forEach(({button, name, slot, meta, mark}, index) => {
+      const player = players[index];
+      const selected = Boolean(player && player === winner);
+      const label = player?.name ?? "Winner of " + gameLabel(match.sources[index]);
+      name.textContent = label;
+      slot.textContent = player?.slot ?? "";
+      meta.textContent = player ? player.warzone + " · " + formatPoints.format(player.points) + " pts" : "";
+      mark.textContent = selected ? "Winner" : "";
+      button.disabled = !matchup;
+      button.title = player ? player.name : "";
+      button.setAttribute("aria-label", matchup ? "Advance " + label + " from " + gameLabel(match.id) : label);
+      button.setAttribute("aria-pressed", String(selected));
+    });
+  }
+  const count = [...bracketState.values()].filter(match => match.winner).length;
+  document.getElementById("count").textContent = count + " / " + matches.length;
+  document.getElementById("progress").value = count;
+  reset.disabled = count === 0;
+  const champion = document.getElementById("champion");
+  const winner = bracketState.get(matches.at(-1).id).winner;
+  champion.hidden = !winner;
+  champion.textContent = winner ? "Champion · " + winner.name : "";
+}
+
+reset.addEventListener("click", () => {
+  if (!window.confirm("Clear all winner picks?")) return;
+  picks = {};
+  render();
+  if (storageAvailable) savePicks();
+});
+
+render();
+savePicks();
+</script>
+</body>
+</html>
